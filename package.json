@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "dev:local": "tsx scripts/dev-local.mjs",
+    "dev:snapshot": "tsx scripts/dev-snapshot.mjs",
     "build": "tsc",
     "test": "npm run test:catalog && npm run test:pois && npm run test:profiles && npm run test:routes && npm run test:zonas-verdes && npm run test:lookup && npm run test:nombres",
     "test:catalog": "tsx --test tests/catalog.test.mjs",
@@ -19,6 +20,8 @@
     "start": "node dist/index.js",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "db:snapshot": "node scripts/snapshot-db.mjs",
+    "db:snapshot:check": "tsx scripts/verify-snapshot.mjs",
     "db:seed": "tsx src/db/seedProfiles.ts",
     "db:seed:pois": "tsx src/db/seedPoiProfiles.ts",
     "db:seed:routes": "tsx src/db/seedRoutes.ts",

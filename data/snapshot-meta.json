@@ -1,0 +1,24 @@
+{
+  "generadoEn": "2026-12-01T14:53:12.285Z",
+  "origen": "Neon / Lakebase Postgres",
+  "servidor": "18.7 (3190d2f)",
+  "filasPorTabla": {
+    "species_flowering_periods": 216,
+    "species": 370,
+    "species_enrichments": 70,
+    "poi_profiles": 152,
+    "data_sources": 4,
+    "routes": 13,
+    "species_profiles": 0,
+    "offline_maps": 0,
+    "editorial_articles": 39,
+    "sponsors": 12,
+    "users": 0,
+    "pois": 347,
+    "green_areas": 807,
+    "plant_locations": 145706,
+    "plant_names": 289030
+  },
+  "bytes": 48594774,
+  "sha256": "c9b49f664bba4d78223f108371d83ba799b1752b2aed2491f27779ada34a0194"
+}

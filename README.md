@@ -42,6 +42,29 @@ Carga `.env` y ejecuta `SELECT 1 AS ok, current_database() AS database`. No requ
 tablas y no modifica datos. Devuelve la base conectada; ante fallo termina con código 1 y un
 mensaje sin credenciales. Tiempo de espera máximo: 20 segundos.
 
+## Trabajar sin red: snapshot local de PGlite
+
+`data/` contiene una copia completa de la base de Neon en un `dataDir` de **PGlite**
+(PostgreSQL embebido en WASM), comprimido y versionado en el repositorio. Sirve para desarrollar y
+probar contra datos reales sin depender del ancho de banda ni de la disponibilidad del proveedor.
+No sustituye a Neon en producción: es una fotografía de los datos en la fecha indicada en
+`data/snapshot-meta.json`.
+
+```powershell
+npm.cmd run dev:snapshot        # backend con los datos del snapshot, sin consultar Neon
+npm.cmd run db:snapshot:check   # comprueba recuentos, jsonb y endpoints principales
+npm.cmd run db:snapshot         # regenera el snapshot desde Neon (necesita pg_dump y DATABASE_URL)
+```
+
+`dev:snapshot` carga el archivo en una base en memoria y desvía el driver de Neon a PGlite, igual
+que hacen los tests. Cualquier escritura se pierde al cerrar el proceso. Para datos sintéticos o
+importaciones frescas del geoportal sigue estando `npm run dev:local`.
+
+El generador usa la conexión directa de Neon (sin `-pooler`), aplica las migraciones de
+`drizzle/`, vuelca solo los datos, verifica el número de filas tabla por tabla contra Neon y
+después escribe `data/naturemaps-pglite.tar.gz` junto a su metadato (fecha, filas, tamaño y
+SHA-256). Detalles en [data/README.md](data/README.md).
+
 ## Modelo y migración actual
 
 El catálogo tiene **seis tablas**, además de `users`:

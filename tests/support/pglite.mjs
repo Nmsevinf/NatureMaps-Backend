@@ -41,13 +41,22 @@ function toDirectoryUrl(rootDir) {
  *
  * `rootDir` es la raíz del repo (donde está `drizzle/`); por defecto se deduce
  * de la ubicación de este módulo. Cerrar `pg` sigue siendo cosa de la suite.
+ *
+ * `options.snapshot` acepta un Blob/File con un dataDir de PGlite comprimido
+ * (el generado por scripts/snapshot-db.mjs). Con él no se aplican migraciones:
+ * el snapshot ya trae el esquema y los datos reales. Es lo que usa el arranque
+ * local sin red; los tests siguen llamando a la función sin opciones.
  */
-export async function startFixtureDatabase(rootDir = DEFAULT_ROOT) {
+export async function startFixtureDatabase(rootDir = DEFAULT_ROOT, options = {}) {
+  const { snapshot } = options
   const base = toDirectoryUrl(rootDir)
-  const pg = new PGlite()
-  const journal = JSON.parse(await readFile(new URL('drizzle/meta/_journal.json', base), 'utf8'))
-  for (const entry of journal.entries) {
-    await pg.exec(await readFile(new URL(`drizzle/${entry.tag}.sql`, base), 'utf8'))
+  const pg = snapshot ? new PGlite({ loadDataDir: snapshot }) : new PGlite()
+  await pg.waitReady
+  if (!snapshot) {
+    const journal = JSON.parse(await readFile(new URL('drizzle/meta/_journal.json', base), 'utf8'))
+    for (const entry of journal.entries) {
+      await pg.exec(await readFile(new URL(`drizzle/${entry.tag}.sql`, base), 'utf8'))
+    }
   }
 
   const originalNeonFetch = neonConfig.fetchFunction
