@@ -8,7 +8,7 @@
     "dev:local": "tsx scripts/dev-local.mjs",
     "dev:snapshot": "tsx scripts/dev-snapshot.mjs",
     "build": "tsc",
-    "test": "npm run test:catalog && npm run test:pois && npm run test:profiles && npm run test:routes && npm run test:zonas-verdes && npm run test:lookup && npm run test:nombres",
+    "test": "npm run test:catalog && npm run test:pois && npm run test:profiles && npm run test:routes && npm run test:routes:offline && npm run test:zonas-verdes && npm run test:lookup && npm run test:nombres",
     "test:catalog": "tsx --test tests/catalog.test.mjs",
     "import:arbolado": "tsx src/scripts/import-inventory.ts",
     "import:floracion": "tsx src/scripts/import-flowering-periods.ts",
@@ -35,7 +35,9 @@
     "test:zonas-verdes": "tsx --test tests/green-areas.test.mjs",
     "test:nombres": "tsx --test tests/name-encoding.test.mjs",
     "test:lookup": "tsx --test tests/species-lookup.test.mjs",
-    "db:seed:sponsors": "tsx src/db/seedSponsors.ts"
+    "db:seed:sponsors": "tsx src/db/seedSponsors.ts",
+    "dev:route-offline": "tsx scripts/dev-route-offline.mjs",
+    "test:routes:offline": "tsx --test tests/route-offline.test.mjs"
   },
   "repository": {
     "type": "git",
