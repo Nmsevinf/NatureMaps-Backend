@@ -116,6 +116,21 @@ try {
     .join('\n')
   await pg.exec(sql)
 
+  // El catálogo local incluye 370 enriquecimientos curatoriales. Reemplazamos
+  // los de Neon con la fuente versionada para que regenerar el snapshot no los
+  // pierda ni devuelva los textos/fotos que ya se corrigieron.
+  const enrichmentSource = new URL('data/species_enrichments_snapshot.sql', ROOT)
+  await pg.exec(await readFile(enrichmentSource, 'utf8'))
+  expected.species_enrichments = Number((await pg.query(
+    'SELECT count(*)::int AS total FROM public.species_enrichments',
+  )).rows[0].total)
+
+  const floweringSource = new URL('data/species_flowering_periods_snapshot.sql', ROOT)
+  await pg.exec(await readFile(floweringSource, 'utf8'))
+  expected.species_flowering_periods = Number((await pg.query(
+    'SELECT count(*)::int AS total FROM public.species_flowering_periods',
+  )).rows[0].total)
+
   const actual = await localCounts(pg, tables)
   const bad = tables.filter((table) => actual[table] !== expected[table])
   for (const table of tables) {
@@ -133,7 +148,7 @@ try {
 
   const meta = {
     generadoEn: new Date().toISOString(),
-    origen: 'Neon / Lakebase Postgres',
+    origen: 'Neon + datos curatoriales versionados en data/',
     servidor: execFileSync('psql', psqlArgs('SHOW server_version'), { encoding: 'utf8' }).trim(),
     filasPorTabla: expected,
     bytes: snapshot.length,

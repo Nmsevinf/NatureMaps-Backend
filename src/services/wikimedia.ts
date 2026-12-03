@@ -25,6 +25,16 @@ export function httpsUrl(value: unknown): string | null {
   } catch { return null }
 }
 
+function reusableMediaUrl(value: unknown): string | null {
+  const parsed = httpsUrl(value)
+  if (!parsed) return null
+  try {
+    const url = new URL(parsed)
+    if (['upload.wikimedia.org', 'thumb.wikimedia.org'].includes(url.hostname)) url.search = ''
+    return url.toString()
+  } catch { return null }
+}
+
 export async function getJson(url: string): Promise<Record<string, unknown> | null> {
   const response = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(20_000) })
   if (response.status === 404) return null
@@ -52,10 +62,13 @@ export function parseImageCredits(info: unknown, fallbackUrl: string, articleUrl
   if (!isObject(info) || !isObject(info.extmetadata)) return null
   const meta = info.extmetadata
   const value = (key: string) => isObject(meta[key]) ? plainText(meta[key].value) : null
+  const rawAuthor = value('Artist') ?? value('Credit')
+  const author = rawAuthor && !/(?:wikimedia commons contributor|unknown author|no machine-readable author|user\s+\?+)/i.test(rawAuthor.trim())
+    ? rawAuthor : null
   const result: EnrichmentImage = {
-    url: httpsUrl(info.thumburl) ?? httpsUrl(info.url) ?? fallbackUrl,
+    url: reusableMediaUrl(info.thumburl) ?? reusableMediaUrl(info.url) ?? reusableMediaUrl(fallbackUrl) ?? fallbackUrl,
     sourceUrl: httpsUrl(info.descriptionurl) ?? articleUrl,
-    author: value('Artist') ?? value('Credit'),
+    author,
     license: value('LicenseShortName'),
     licenseUrl: httpsUrl(value('LicenseUrl')),
     attribution: null,
@@ -65,7 +78,10 @@ export function parseImageCredits(info: unknown, fallbackUrl: string, articleUrl
     && result.license?.toLowerCase() === 'public domain') {
     result.licenseUrl = 'https://creativecommons.org/publicdomain/mark/1.0/'
   }
-  result.attribution = value('Attribution') ?? ([result.author, result.license].filter(Boolean).join(' — ') || null)
+  const suppliedAttribution = value('Attribution')
+  result.attribution = suppliedAttribution && result.author
+    && suppliedAttribution.toLocaleLowerCase().includes(result.author.toLocaleLowerCase())
+    ? suppliedAttribution : ([result.author, result.license].filter(Boolean).join(' — ') || null)
   const rightsUrl = result.licenseUrl ? safeUrl(result.licenseUrl) : null
   // Acepta también las versiones portadas por jurisdicción (`…/3.0/es/`) y las URLs
   // con `deed.en`, que son la misma licencia: la imagen de la Llotja está en
