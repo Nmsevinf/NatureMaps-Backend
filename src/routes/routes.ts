@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { routeAccessController, routeDetail, routeOffline, routesList } from '../controllers/routesController.js'
+import { routeAccessController, routeDetail, routeOffline, routeRemove, routesList, routeUpdate } from '../controllers/routesController.js'
 
 export const routesRouter = Router()
 
@@ -8,3 +8,5 @@ routesRouter.get('/', routesList)
 routesRouter.get('/:id/directions', routeAccessController)
 routesRouter.get('/:id/offline', routeOffline)
 routesRouter.get('/:id', routeDetail)
+routesRouter.put('/:id', routeUpdate)
+routesRouter.delete('/:id', routeRemove)
