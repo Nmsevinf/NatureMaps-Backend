@@ -22,6 +22,8 @@ try {
   const checks = [
     ['geometrías GeoJSON', `SELECT count(*)::int AS total FROM green_areas WHERE jsonb_typeof(geometry) = 'object'`, 807],
     ['rutas con path válido', `SELECT count(*)::int AS total FROM routes WHERE jsonb_typeof(path) = 'array' AND jsonb_array_length(path) >= 2`, 13],
+    ['rutas catálogo: origen=user_id 1', `SELECT count(*)::int AS total FROM routes WHERE origen = 'Predeterminado' AND user_id = 1`, 13],
+    ['rutas Usuario/Administración', `SELECT count(*)::int AS total FROM routes WHERE origen <> 'Predeterminado'`, 0],
     ['fichas editoriales', `SELECT count(*)::int AS total FROM editorial_articles WHERE length(body) > 0`, 39],
   ]
   for (const [label, sql, expected] of checks) {

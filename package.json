@@ -34,7 +34,7 @@
     "db:studio": "drizzle-kit studio",
     "test:pois": "tsx --test tests/pois.test.mjs",
     "test:profiles": "tsx --test tests/poi-profiles.test.mjs",
-    "test:routes": "tsx --test tests/routes.test.mjs",
+    "test:routes": "tsx --test tests/routes.test.mjs tests/route-update.test.mjs",
     "test:zonas-verdes": "tsx --test tests/green-areas.test.mjs",
     "test:nombres": "tsx --test tests/name-encoding.test.mjs",
     "test:lookup": "tsx --test tests/species-lookup.test.mjs",

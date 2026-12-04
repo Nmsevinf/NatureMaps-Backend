@@ -71,6 +71,20 @@
       "when": 1795549654969,
       "tag": "0009_sponsors",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795710234425,
+      "tag": "0010_route_ownership",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796208429628,
+      "tag": "0011_route_user_origin",
+      "breakpoints": true
     }
   ]
 }
