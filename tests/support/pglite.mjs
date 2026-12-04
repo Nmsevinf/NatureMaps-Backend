@@ -52,7 +52,13 @@ export async function startFixtureDatabase(rootDir = DEFAULT_ROOT, options = {})
   const base = toDirectoryUrl(rootDir)
   const pg = snapshot ? new PGlite({ loadDataDir: snapshot }) : new PGlite()
   await pg.waitReady
-  if (!snapshot) {
+  if (snapshot) {
+    // El snapshot versionado no trae las migraciones de esta rama
+    // (origen/user_id); aplicarlas a mano. Ambas son idempotentes.
+    for (const tag of ['0010_route_ownership', '0011_route_user_origin']) {
+      await pg.exec(await readFile(new URL(`drizzle/${tag}.sql`, base), 'utf8'))
+    }
+  } else {
     const journal = JSON.parse(await readFile(new URL('drizzle/meta/_journal.json', base), 'utf8'))
     for (const entry of journal.entries) {
       await pg.exec(await readFile(new URL(`drizzle/${entry.tag}.sql`, base), 'utf8'))
