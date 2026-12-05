@@ -84,13 +84,23 @@ export async function updateMode(userId: number, body: Record<string, unknown>):
   return accountView(updated)
 }
 
+/**
+ * Versión vigente de las condiciones de uso y la política de privacidad. Cambiarla cuando
+ * cambien los textos: cada cuenta guarda la versión que aceptó al registrarse.
+ */
+export const TERMS_VERSION = '2026-12'
+
 export async function register(body: Record<string, unknown>): Promise<AccountView> {
   const name = field(body.name, 'el nombre', 80)
   const address = email(body.email)
   const hash = await hashPassword(password(body.password))
   const isTeacher = body.isTeacher === true
+  // La casilla llega sin marcar: crear la cuenta exige marcarla de forma expresa.
+  if (body.acceptTerms !== true) {
+    throw new CatalogError(400, 'Debes aceptar las condiciones de uso y la política de privacidad')
+  }
   const [created] = await db.insert(users)
-    .values({ name, email: address, passwordHash: hash, isTeacher })
+    .values({ name, email: address, passwordHash: hash, isTeacher, termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION })
     .onConflictDoNothing({ target: users.email })
     .returning({ id: users.id, name: users.name, email: users.email, isTeacher: users.isTeacher, mode: users.mode })
   if (!created) throw new CatalogError(409, 'Ya existe una cuenta con ese correo electrónico')

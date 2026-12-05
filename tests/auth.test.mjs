@@ -37,24 +37,36 @@ test('login, registro y acceso de alumnos', async (t) => {
     let classCode
 
     await t.test('registra una cuenta normal y deja la sesión en una cookie httpOnly', async () => {
-      const res = await request('/auth/registro', { method: 'POST', body: { name: 'Paseante', email: 'Paseante@Ejemplo.es', password: 'contraseña1' } })
+      const res = await request('/auth/registro', { method: 'POST', body: { acceptTerms: true, name: 'Paseante', email: 'Paseante@Ejemplo.es', password: 'contraseña1' } })
       assert.equal(res.status, 201)
       assert.deepEqual(res.body.user, { kind: 'user', id: res.body.user.id, name: 'Paseante', email: 'paseante@ejemplo.es', role: 'usuario', mode: null })
       assert.match(res.setCookie, /^nm_session=[^;]+; Path=\/; Max-Age=\d+; HttpOnly; SameSite=Lax$/)
-      const stored = (await pg.query('select email, password_hash, is_teacher from users')).rows[0]
+      const stored = (await pg.query('select email, password_hash, is_teacher, terms_accepted_at, terms_version from users')).rows[0]
       assert.equal(stored.email, 'paseante@ejemplo.es')
       assert.match(stored.password_hash, /^scrypt\$/)
       assert.ok(!stored.password_hash.includes('contraseña1'))
       assert.equal(stored.is_teacher, false)
+      assert.ok(stored.terms_accepted_at instanceof Date)
+      assert.equal(stored.terms_version, '2026-12')
+    })
+
+    await t.test('sin aceptar las condiciones y la privacidad no crea la cuenta', async () => {
+      for (const acceptTerms of [undefined, false, 'true']) {
+        const res = await request('/auth/registro', { method: 'POST', body: { acceptTerms, name: 'Sin', email: 'sin@ejemplo.es', password: 'contraseña9' } })
+        assert.equal(res.status, 400)
+        assert.match(res.body.error, /condiciones de uso y la política de privacidad/)
+        assert.equal(res.setCookie, null)
+      }
+      assert.equal((await pg.query("select count(*)::int as n from users where email = 'sin@ejemplo.es'")).rows[0].n, 0)
     })
 
     await t.test('no admite correos repetidos ni datos inválidos', async () => {
-      assert.equal((await request('/auth/registro', { method: 'POST', body: { name: 'Otra', email: 'paseante@ejemplo.es', password: 'contraseña2' } })).status, 409)
-      assert.equal((await request('/auth/registro', { method: 'POST', body: { name: 'X', email: 'no-es-correo', password: 'contraseña2' } })).status, 400)
-      const short = await request('/auth/registro', { method: 'POST', body: { name: 'X', email: 'x@ejemplo.es', password: 'corta' } })
+      assert.equal((await request('/auth/registro', { method: 'POST', body: { acceptTerms: true, name: 'Otra', email: 'paseante@ejemplo.es', password: 'contraseña2' } })).status, 409)
+      assert.equal((await request('/auth/registro', { method: 'POST', body: { acceptTerms: true, name: 'X', email: 'no-es-correo', password: 'contraseña2' } })).status, 400)
+      const short = await request('/auth/registro', { method: 'POST', body: { acceptTerms: true, name: 'X', email: 'x@ejemplo.es', password: 'corta' } })
       assert.equal(short.status, 400)
       assert.match(short.body.error, /8 caracteres/)
-      assert.equal((await request('/auth/registro', { method: 'POST', body: { email: 'y@ejemplo.es', password: 'contraseña2' } })).status, 400)
+      assert.equal((await request('/auth/registro', { method: 'POST', body: { acceptTerms: true, email: 'y@ejemplo.es', password: 'contraseña2' } })).status, 400)
     })
 
     await t.test('login con correo y contraseña; el error no dice qué falló', async () => {
@@ -85,7 +97,7 @@ test('login, registro y acceso de alumnos', async (t) => {
     })
 
     await t.test('la casilla «Soy profesor» crea una cuenta de profesor', async () => {
-      const res = await request('/auth/registro', { method: 'POST', body: { name: 'Profe', email: 'profe@colegio.es', password: 'contraseña3', isTeacher: true } })
+      const res = await request('/auth/registro', { method: 'POST', body: { acceptTerms: true, name: 'Profe', email: 'profe@colegio.es', password: 'contraseña3', isTeacher: true } })
       assert.equal(res.status, 201)
       assert.equal(res.body.user.role, 'profesor')
       teacherCookie = res.cookie
@@ -143,7 +155,7 @@ test('login, registro y acceso de alumnos', async (t) => {
     })
 
     await t.test('un profesor no ve ni modifica las clases de otro', async () => {
-      const other = await request('/auth/registro', { method: 'POST', body: { name: 'Otro profe', email: 'otro@colegio.es', password: 'contraseña4', isTeacher: true } })
+      const other = await request('/auth/registro', { method: 'POST', body: { acceptTerms: true, name: 'Otro profe', email: 'otro@colegio.es', password: 'contraseña4', isTeacher: true } })
       assert.equal((await request(`/classes/${classCode}/students`, { cookie: other.cookie })).status, 404)
       assert.equal((await request(`/classes/${classCode}/students`, { method: 'POST', cookie: other.cookie, body: { firstName: 'A', lastName: 'B', email: 'a@b.es' } })).status, 404)
       assert.deepEqual((await request('/classes', { cookie: other.cookie })).body, [])

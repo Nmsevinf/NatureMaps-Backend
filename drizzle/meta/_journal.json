@@ -92,6 +92,13 @@
       "when": 1796373011614,
       "tag": "0012_usuarios_clases",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796475244388,
+      "tag": "0013_condiciones",
+      "breakpoints": true
     }
   ]
 }
