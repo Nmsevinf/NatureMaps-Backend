@@ -10,7 +10,7 @@ export const DEMO = {
 }
 
 export async function seedDemoClass(): Promise<string> {
-  const teacher = await register({ ...DEMO.teacher, isTeacher: true })
+  const teacher = await register({ ...DEMO.teacher, isTeacher: true, acceptTerms: true })
   await createClass(teacher.id, { name: 'Clase de demostración', code: DEMO.classCode })
   await addStudent(teacher.id, DEMO.classCode, DEMO.student)
   return `profesor ${DEMO.teacher.email} / ${DEMO.teacher.password}; alumna ${DEMO.student.email} en la clase ${DEMO.classCode}`
