@@ -16,6 +16,11 @@ export const users = pgTable('users', {
   // Último modo elegido (null = aún no ha elegido). Se guarda en la cuenta para que la app
   // abra el mismo modo en cualquier dispositivo. «educativo» solo lo usan profesores.
   mode: text('mode'),
+  // Aceptación de las condiciones de uso y la política de privacidad al registrarse: cuándo
+  // y qué versión de los textos, para poder demostrar el consentimiento (art. 7.1 RGPD).
+  // null en las cuentas creadas antes de pedirla.
+  termsAcceptedAt: timestamp('terms_accepted_at'),
+  termsVersion: text('terms_version'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (table) => [
   check('users_email_lower_check', sql`${table.email} = lower(${table.email})`),
