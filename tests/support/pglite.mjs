@@ -53,10 +53,20 @@ export async function startFixtureDatabase(rootDir = DEFAULT_ROOT, options = {})
   const pg = snapshot ? new PGlite({ loadDataDir: snapshot }) : new PGlite()
   await pg.waitReady
   if (snapshot) {
-    // El snapshot versionado no trae las migraciones de esta rama
-    // (origen/user_id); aplicarlas a mano. Ambas son idempotentes.
+    // El snapshot versionado no trae las migraciones posteriores a su captura:
+    // origen/user_id de las rutas (0010/0011, idempotentes) y usuarios, clases y
+    // condiciones del login (0012/0013, que no lo son: solo se aplican si faltan,
+    // por si el snapshot se regenera ya con ellas).
     for (const tag of ['0010_route_ownership', '0011_route_user_origin']) {
       await pg.exec(await readFile(new URL(`drizzle/${tag}.sql`, base), 'utf8'))
+    }
+    const pending = [
+      ['0012_usuarios_clases', "select to_regclass('public.classes') is not null as applied"],
+      ['0013_condiciones', "select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'users' and column_name = 'terms_accepted_at') as applied"],
+    ]
+    for (const [tag, check] of pending) {
+      const { rows } = await pg.query(check)
+      if (!rows[0].applied) await pg.exec(await readFile(new URL(`drizzle/${tag}.sql`, base), 'utf8'))
     }
   } else {
     const journal = JSON.parse(await readFile(new URL('drizzle/meta/_journal.json', base), 'utf8'))
