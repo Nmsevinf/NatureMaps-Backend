@@ -5,7 +5,7 @@ import { CatalogError } from './catalogError.js'
 import { classByCode, ownedClassId, type StudentView } from './auth.js'
 import { ensureQuestionBank, questionColumns } from './educationBank.js'
 import { grade } from './education.js'
-import type { Level } from './educationLevels.js'
+import { LEVELS, type Level } from './educationLevels.js'
 
 // Test final: el profesor elige preguntas (predefinidas del nivel de su curso y propias),
 // lo publica y los alumnos lo hacen con sesión de alumno. La corrección se hace aquí:
@@ -32,7 +32,10 @@ export interface TestQuestion {
 }
 
 export interface TestConfig {
+  /** Nivel de las preguntas predefinidas que se ofrecen (el de la clase, salvo que el profesor elija otro). */
   level: Level | null
+  /** Nivel que corresponde al curso de la clase. */
+  suggestedLevel: Level | null
   course: string | null
   published: boolean
   /** false mientras el profesor no haya guardado nada: las `selected` son solo una sugerencia. */
@@ -66,12 +69,21 @@ function view(row: QuestionRow, position: number | null, selected: boolean): Tes
   }
 }
 
-/** Preguntas candidatas de la clase (del nivel de su curso y propias) con las elegidas marcadas. */
-export async function getTestConfig(teacherId: number, code: string): Promise<TestConfig> {
+export function levelParam(value: unknown): Level | undefined {
+  if (value === undefined || value === null || value === '') return undefined
+  if (typeof value !== 'string' || !(LEVELS as readonly string[]).includes(value)) throw new CatalogError(400, 'El nivel debe ser basico, medio o avanzado')
+  return value as Level
+}
+
+/**
+ * Preguntas candidatas de la clase (predefinidas del nivel y propias) con las elegidas marcadas.
+ * `requestedLevel` deja al profesor ver otro nivel distinto del que sugiere el curso.
+ */
+export async function getTestConfig(teacherId: number, code: string, requestedLevel?: Level): Promise<TestConfig> {
   const classId = await ownedClassId(teacherId, code)
   const info = await classByCode(teacherId, code)
-  const level = info.level
-  if (!level) throw new CatalogError(409, 'Elige el curso de la clase para preparar su test')
+  if (!info.level) throw new CatalogError(409, 'Elige el curso de la clase para preparar su test')
+  const level = requestedLevel ?? info.level
   await ensureQuestionBank()
   const [candidates, chosen, [published]] = await Promise.all([
     loadCandidates(teacherId, classId, level),
@@ -79,16 +91,18 @@ export async function getTestConfig(teacherId: number, code: string): Promise<Te
       .from(classTestQuestions).where(eq(classTestQuestions.classId, classId)),
     db.select({ at: classes.testPublishedAt }).from(classes).where(eq(classes.id, classId)).limit(1),
   ])
-  const positions = new Map(chosen.map((row) => [row.questionId, row.position]))
+  const candidateIds = new Set(candidates.map((row) => row.id))
+  const positions = new Map(chosen.filter((row) => candidateIds.has(row.questionId)).map((row) => [row.questionId, row.position]))
   const configured = chosen.length > 0
-  const suggested = new Set(configured ? [] : candidates.filter((row) => row.teacherId === null).slice(0, SUGGESTED).map((row) => row.id))
+  // Sin ninguna elegida entre las candidatas (test nuevo o nivel distinto): se sugieren las primeras.
+  const suggested = new Set(positions.size > 0 ? [] : candidates.filter((row) => row.teacherId === null).slice(0, SUGGESTED).map((row) => row.id))
   const questions = candidates.map((row) => {
     const position = positions.get(row.id) ?? null
     return view(row, position, position !== null || suggested.has(row.id))
   })
   // Elegidas primero, en su orden; después el resto del banco.
   questions.sort((a, b) => (a.position ?? 1e9) - (b.position ?? 1e9) || a.id - b.id)
-  return { level, course: info.course, published: published?.at != null, configured, questions }
+  return { level, suggestedLevel: info.level, course: info.course, published: published?.at != null, configured, questions }
 }
 
 /** PUT: guarda las preguntas elegidas (en orden) y publica o despublica el test. */
@@ -103,7 +117,8 @@ export async function saveTest(teacherId: number, code: string, body: Record<str
   if (unique.length > MAX_QUESTIONS) throw new CatalogError(400, `Un test puede tener como máximo ${MAX_QUESTIONS} preguntas`)
   if (body.publish !== undefined && typeof body.publish !== 'boolean') throw new CatalogError(400, 'publish debe ser verdadero o falso')
   await ensureQuestionBank()
-  const allowed = new Set((await loadCandidates(teacherId, classId, info.level)).map((row) => row.id))
+  const level = levelParam(body.level) ?? info.level
+  const allowed = new Set((await loadCandidates(teacherId, classId, level)).map((row) => row.id))
   if (unique.some((id) => !allowed.has(id))) throw new CatalogError(400, 'Alguna pregunta no está disponible para esta clase')
 
   const [first, ...rest] = unique.map((questionId, index) => db.insert(classTestQuestions).values({ classId, questionId, position: index + 1 }))
@@ -113,7 +128,7 @@ export async function saveTest(teacherId: number, code: string, body: Record<str
     ...rest,
     db.update(classes).set({ testPublishedAt: body.publish === true ? new Date() : null }).where(eq(classes.id, classId)),
   ])
-  return getTestConfig(teacherId, code)
+  return getTestConfig(teacherId, code, level)
 }
 
 function cleanText(value: unknown, name: string, max: number): string {
