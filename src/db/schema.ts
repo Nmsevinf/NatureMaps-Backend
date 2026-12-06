@@ -2,12 +2,60 @@ import { sql } from 'drizzle-orm'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import { boolean, check, doublePrecision, index, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core'
 
+// Cuentas con contraseña: paseantes, jugadores y profesores. Los alumnos no tienen cuenta
+// aquí: entran con el código de su clase y su correo (tabla class_students).
+// `password_hash` es nullable solo porque la tabla ya existía en el scaffold; el registro
+// siempre la rellena (scrypt, formato `scrypt$<sal>$<hash>`). El correo se guarda en minúsculas.
 export const users = pgTable('users', {
   id: serial('id').primaryKey(),
   name: text('name').notNull(),
   email: text('email').notNull().unique(),
+  passwordHash: text('password_hash'),
+  // Casilla «Soy profesor» del registro: da acceso al modo educativo (el panel llega después).
+  isTeacher: boolean('is_teacher').notNull().default(false),
+  // Último modo elegido (null = aún no ha elegido). Se guarda en la cuenta para que la app
+  // abra el mismo modo en cualquier dispositivo. «educativo» solo lo usan profesores.
+  mode: text('mode'),
+  // Aceptación de las condiciones de uso y la política de privacidad al registrarse: cuándo
+  // y qué versión de los textos, para poder demostrar el consentimiento (art. 7.1 RGPD).
+  // null en las cuentas creadas antes de pedirla.
+  termsAcceptedAt: timestamp('terms_accepted_at'),
+  termsVersion: text('terms_version'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-})
+}, (table) => [
+  check('users_email_lower_check', sql`${table.email} = lower(${table.email})`),
+  check('users_mode_check', sql`${table.mode} is null or ${table.mode} in ('aventura', 'descubridor', 'esencial', 'educativo')`),
+])
+
+// Clase de un profesor. `code` es el identificador que el profesor comparte con sus
+// alumnos (como el «room name» de Socrative). El generado tiene 6 caracteres sin ambiguos
+// (sin 0/O, 1/I/L); el profesor también puede escribir el suyo: 4-12 letras o cifras.
+export const classes = pgTable('classes', {
+  id: serial('id').primaryKey(),
+  code: text('code').notNull().unique(),
+  name: text('name').notNull(),
+  teacherId: integer('teacher_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  index('classes_teacher_idx').on(table.teacherId),
+  check('classes_code_check', sql`${table.code} ~ '^[A-Z0-9]{4,12}$'`),
+  check('classes_name_check', sql`length(trim(${table.name})) > 0`),
+])
+
+// Alumnos dados de alta por el profesor. Entran con código de clase + correo, sin
+// contraseña; solo pueden usar el modo educativo de su clase.
+export const classStudents = pgTable('class_students', {
+  id: serial('id').primaryKey(),
+  classId: integer('class_id').notNull().references(() => classes.id, { onDelete: 'cascade' }),
+  firstName: text('first_name').notNull(),
+  lastName: text('last_name').notNull(),
+  email: text('email').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('class_students_class_email_idx').on(table.classId, table.email),
+  check('class_students_email_lower_check', sql`${table.email} = lower(${table.email})`),
+  check('class_students_name_check', sql`length(trim(${table.firstName})) > 0 and length(trim(${table.lastName})) > 0`),
+])
 
 // Fuente externa de datos: quién la publica, con qué licencia y cuándo se descargó por última vez.
 // `code` es el mismo valor que guardan species.source y plant_locations.source (texto, sin clave

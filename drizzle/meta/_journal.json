@@ -85,6 +85,20 @@
       "when": 1796208429628,
       "tag": "0011_route_user_origin",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796373011614,
+      "tag": "0012_usuarios_clases",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796475244388,
+      "tag": "0013_condiciones",
+      "breakpoints": true
     }
   ]
 }

@@ -9,11 +9,26 @@ import { routesRouter } from './routes/routes.js'
 import { sponsorsRouter } from './routes/sponsors.js'
 import { greenAreasRouter } from './routes/greenAreas.js'
 import { editorialRouter } from './routes/editorial.js'
+import { authRouter } from './routes/auth.js'
+import { classesRouter } from './routes/classes.js'
 
 export const app = express()
 
-app.use(cors())
+// La sesión viaja en una cookie: solo los orígenes de CORS_ORIGINS reciben respuestas
+// con credenciales. El resto sigue con el CORS abierto de siempre (sin cookies), así que
+// la API pública no cambia y otra web no puede actuar con la sesión del usuario.
+const DEFAULT_ORIGINS = 'http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173'
+const allowedOrigins = new Set(
+  (process.env.CORS_ORIGINS ?? DEFAULT_ORIGINS).split(',').map((origin) => origin.trim()).filter(Boolean),
+)
+
+app.use(cors((req, callback) => {
+  const origin = req.headers.origin
+  callback(null, origin && allowedOrigins.has(origin) ? { origin, credentials: true } : { origin: '*' })
+}))
 app.use(express.json())
+app.use('/auth', authRouter)
+app.use('/classes', classesRouter)
 app.use('/plants', plantsRouter)
 app.use('/trees', treesRouter)
 app.use('/species', speciesRouter)

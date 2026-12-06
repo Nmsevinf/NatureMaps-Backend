@@ -107,6 +107,10 @@ await step('Zonas verdes y cruce con el arbolado', async () => {
 const { seedEditorial } = await import('../src/db/seedEditorial.ts')
 await step('Artículos de flora y zonas verdes', async () => `${(await seedEditorial()).upserted} artículos`)
 
+// Login: profesor, clase y alumna de prueba (no hay panel de profesor todavía).
+const { seedDemoClass } = await import('../src/db/seedDemoClass.ts')
+await step('Clase de demostración para el login', seedDemoClass)
+
 const { app } = await import('../src/app.ts')
 app.listen(port, () => {
   console.log(`\nBackend local en http://localhost:${port} (base en memoria; Ctrl+C para cerrar y descartarla).`)
