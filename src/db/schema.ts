@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
-import { boolean, check, doublePrecision, index, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core'
+import { boolean, check, doublePrecision, index, integer, jsonb, pgTable, primaryKey, serial, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core'
 
 // Cuentas con contraseña: paseantes, jugadores y profesores. Los alumnos no tienen cuenta
 // aquí: entran con el código de su clase y su correo (tabla class_students).
@@ -40,6 +40,8 @@ export const classes = pgTable('classes', {
   course: text('course'),
   // Ruta del catálogo que recorre la clase. Si se borra la ruta, la clase se queda sin ruta.
   routeId: integer('route_id').references((): AnyPgColumn => routes.id, { onDelete: 'set null' }),
+  // Cuándo publicó el profesor el test final (NM-33). Null = aún no pueden hacerlo los alumnos.
+  testPublishedAt: timestamp('test_published_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (table) => [
   index('classes_teacher_idx').on(table.teacherId),
@@ -65,7 +67,7 @@ export const classStudents = pgTable('class_students', {
 // Resultado del test final de un alumno. Una fila por alumno (repetir el test la sustituye).
 // `answers` guarda, por pregunta, el enunciado y si acertó, para poder sacar el acierto por
 // pregunta sin depender de que el banco de preguntas siga igual.
-export interface AttemptAnswer { questionId: number, prompt: string, correct: boolean }
+export interface AttemptAnswer { questionId: number, prompt: string, correct: boolean, choice?: number | null }
 
 export const testAttempts = pgTable('test_attempts', {
   id: serial('id').primaryKey(),
@@ -80,6 +82,42 @@ export const testAttempts = pgTable('test_attempts', {
   uniqueIndex('test_attempts_student_idx').on(table.studentId),
   index('test_attempts_class_idx').on(table.classId),
   check('test_attempts_score_check', sql`${table.total} > 0 and ${table.correct} >= 0 and ${table.correct} <= ${table.total}`),
+])
+
+// Banco de preguntas del test final (NM-33). Las predefinidas (teacher_id null) se crean con
+// `ensureQuestionBank` y llevan `template_key` para no duplicarse; las propias son de un
+// profesor: compartidas con todas sus clases (class_id null) o solo con una.
+// `options` es un array de textos y `correct_index` apunta a la correcta (en verdadero/falso
+// son siempre «Verdadero» y «Falso»).
+export const eduQuestions = pgTable('edu_questions', {
+  id: serial('id').primaryKey(),
+  type: text('type').notNull(),
+  level: text('level').notNull(),
+  prompt: text('prompt').notNull(),
+  options: jsonb('options').$type<string[]>().notNull(),
+  correctIndex: integer('correct_index').notNull(),
+  explanation: text('explanation'),
+  templateKey: text('template_key'),
+  teacherId: integer('teacher_id').references(() => users.id, { onDelete: 'cascade' }),
+  classId: integer('class_id').references(() => classes.id, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('edu_questions_template_key_idx').on(table.templateKey),
+  index('edu_questions_teacher_idx').on(table.teacherId),
+  check('edu_questions_type_check', sql`${table.type} in ('multiple', 'true_false')`),
+  check('edu_questions_level_check', sql`${table.level} in ('basico', 'medio', 'avanzado')`),
+  check('edu_questions_options_check', sql`jsonb_typeof(${table.options}) = 'array' and jsonb_array_length(${table.options}) between 2 and 5 and ${table.correctIndex} >= 0 and ${table.correctIndex} < jsonb_array_length(${table.options})`),
+  check('edu_questions_prompt_check', sql`length(trim(${table.prompt})) > 0`),
+])
+
+// Preguntas elegidas por el profesor para el test de una clase, en orden.
+export const classTestQuestions = pgTable('class_test_questions', {
+  classId: integer('class_id').notNull().references(() => classes.id, { onDelete: 'cascade' }),
+  questionId: integer('question_id').notNull().references(() => eduQuestions.id, { onDelete: 'cascade' }),
+  position: integer('position').notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.classId, table.questionId] }),
+  index('class_test_questions_class_idx').on(table.classId, table.position),
 ])
 
 // Fuente externa de datos: quién la publica, con qué licencia y cuándo se descargó por última vez.

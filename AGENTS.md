@@ -323,6 +323,26 @@ No subir archivos cartográficos ni documentos temporales al repositorio.
 `npm run dev:route-offline` sirve un recorrido ficticio con PGlite e imagen local
 para probar la descarga desde el navegador sin cuota ni conexión a Neon.
 
+### Modo educativo (NM-31 y NM-33)
+
+Panel del profesor y test final. Migraciones `0014_modo_educativo` (curso y ruta de la clase,
+`test_attempts`) y `0015_test_final` (`edu_questions`, `class_test_questions`, publicación del test).
+Si se mezcla con otra rama que también añada migraciones, renumerar y regenerar el journal.
+
+- Profesor (`/classes`, requiere `is_teacher`): `GET /dashboard`, `PATCH /:code` (nombre, curso, ruta, código o
+  `regenerateCode`), `GET /:code/results`, `GET /:code/students` (con su resultado), `POST /:code/students/bulk`
+  (`{ text }`, un alumno por línea), `DELETE /:code/students/:id`, `GET|PUT /:code/test` y `POST /:code/questions`.
+- Alumno (`/educativo`, sesión de alumno): `GET /test` (sin respuestas correctas), `POST /test/check`,
+  `POST /test/submit` y `GET /test/result`. La corrección se hace en el servidor; repetir el test sustituye el intento.
+- Nivel del test según el curso: `src/services/educationLevels.ts` (básico 1º–3º Primaria, medio 4º–6º Primaria y
+  1º–2º ESO, avanzado 3º–4º ESO y Bachillerato). El banco predefinido (`educationBank.ts`) se crea solo la primera
+  vez que se abre la configuración (idempotente por `template_key`): preguntas escritas a mano más plantillas de
+  familia botánica calculadas con `species_profiles`.
+- Datos ficticios (`seedDemoEducation.ts`, lo ejecuta `seedDemoClass`): tres clases con alumnos `@naturemaps.test` y
+  resultados inventados en `dev:snapshot` y `dev:local`. Solo base en memoria; nunca contra Neon.
+- Los alumnos solo guardan nombre, apellidos y correo; el detalle por alumno es solo para su profesor.
+- Para Neon: `npm run db:migrate` (o pegar `drizzle/0014*.sql` y `0015*.sql` en el editor SQL). No se ha tocado Neon.
+
 ### Issue tracker
 
 GitHub Issues vía `gh` (repo inferido del remote). See `docs/agents/issue-tracker.md`.

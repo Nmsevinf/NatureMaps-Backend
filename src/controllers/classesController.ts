@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express'
 import * as auth from '../services/auth.js'
 import * as education from '../services/education.js'
+import * as educationTest from '../services/educationTest.js'
 import { CatalogError } from '../services/catalogError.js'
 import { handle, sendError } from './params.js'
 
@@ -68,4 +69,19 @@ export const classStudentAdd = handle(async (req: Request, res: Response) => {
   try {
     res.status(201).json(await auth.addStudent(teacherId(res), req.params.code, body(req)))
   } catch (error) { sendError(res, error) }
+})
+
+/** GET /classes/:code/test — preguntas candidatas del nivel de la clase, con las elegidas marcadas. */
+export const classTestGet = handle(async (req: Request, res: Response) => {
+  try { res.json(await educationTest.getTestConfig(teacherId(res), param(req.params.code))) } catch (error) { sendError(res, error) }
+})
+
+/** PUT /classes/:code/test — { questionIds, publish? }: guarda el orden y publica o despublica. */
+export const classTestSave = handle(async (req: Request, res: Response) => {
+  try { res.json(await educationTest.saveTest(teacherId(res), param(req.params.code), body(req))) } catch (error) { sendError(res, error) }
+})
+
+/** POST /classes/:code/questions — pregunta propia (verdadero/falso u opción múltiple). */
+export const classQuestionCreate = handle(async (req: Request, res: Response) => {
+  try { res.status(201).json(await educationTest.createOwnQuestion(teacherId(res), param(req.params.code), body(req))) } catch (error) { sendError(res, error) }
 })
