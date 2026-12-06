@@ -73,7 +73,7 @@ export const classStudentAdd = handle(async (req: Request, res: Response) => {
 
 /** GET /classes/:code/test — preguntas candidatas del nivel de la clase, con las elegidas marcadas. */
 export const classTestGet = handle(async (req: Request, res: Response) => {
-  try { res.json(await educationTest.getTestConfig(teacherId(res), param(req.params.code))) } catch (error) { sendError(res, error) }
+  try { res.json(await educationTest.getTestConfig(teacherId(res), param(req.params.code), educationTest.levelParam(req.query.level))) } catch (error) { sendError(res, error) }
 })
 
 /** PUT /classes/:code/test — { questionIds, publish? }: guarda el orden y publica o despublica. */
