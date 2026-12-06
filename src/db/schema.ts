@@ -35,6 +35,11 @@ export const classes = pgTable('classes', {
   code: text('code').notNull().unique(),
   name: text('name').notNull(),
   teacherId: integer('teacher_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  // Curso de la clase («4º Primaria», «2º ESO»…): decide el nivel del test final (básico,
+  // medio o avanzado). Null en las clases creadas antes del modo educativo.
+  course: text('course'),
+  // Ruta del catálogo que recorre la clase. Si se borra la ruta, la clase se queda sin ruta.
+  routeId: integer('route_id').references((): AnyPgColumn => routes.id, { onDelete: 'set null' }),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (table) => [
   index('classes_teacher_idx').on(table.teacherId),
@@ -55,6 +60,26 @@ export const classStudents = pgTable('class_students', {
   uniqueIndex('class_students_class_email_idx').on(table.classId, table.email),
   check('class_students_email_lower_check', sql`${table.email} = lower(${table.email})`),
   check('class_students_name_check', sql`length(trim(${table.firstName})) > 0 and length(trim(${table.lastName})) > 0`),
+])
+
+// Resultado del test final de un alumno. Una fila por alumno (repetir el test la sustituye).
+// `answers` guarda, por pregunta, el enunciado y si acertó, para poder sacar el acierto por
+// pregunta sin depender de que el banco de preguntas siga igual.
+export interface AttemptAnswer { questionId: number, prompt: string, correct: boolean }
+
+export const testAttempts = pgTable('test_attempts', {
+  id: serial('id').primaryKey(),
+  classId: integer('class_id').notNull().references(() => classes.id, { onDelete: 'cascade' }),
+  studentId: integer('student_id').notNull().references(() => classStudents.id, { onDelete: 'cascade' }),
+  correct: integer('correct').notNull(),
+  total: integer('total').notNull(),
+  durationSeconds: integer('duration_seconds'),
+  answers: jsonb('answers').$type<AttemptAnswer[]>().notNull(),
+  finishedAt: timestamp('finished_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('test_attempts_student_idx').on(table.studentId),
+  index('test_attempts_class_idx').on(table.classId),
+  check('test_attempts_score_check', sql`${table.total} > 0 and ${table.correct} >= 0 and ${table.correct} <= ${table.total}`),
 ])
 
 // Fuente externa de datos: quién la publica, con qué licencia y cuándo se descargó por última vez.
