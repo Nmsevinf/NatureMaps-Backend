@@ -1,8 +1,9 @@
-import { and, asc, count, eq } from 'drizzle-orm'
+import { and, asc, count, eq, sql } from 'drizzle-orm'
 import { db } from '../db/index.js'
-import { classes, classStudents, users } from '../db/schema.js'
+import { classes, classStudents, routes, users } from '../db/schema.js'
 import { CatalogError } from './catalogError.js'
 import { generateClassCode, hashPassword, verifyPassword } from './authCrypto.js'
+import { COURSES, isCourse, levelForCourse, type Course, type Level } from './educationLevels.js'
 
 // Cuentas, clases y alumnos. Dos formas de entrar:
 //  - cuenta (paseante, jugador o profesor): correo + contraseña;
@@ -156,34 +157,95 @@ export interface ClassView {
   code: string
   name: string
   students: number
+  /** Curso de la clase; null en las creadas antes del modo educativo. */
+  course: Course | null
+  /** Nivel del test final que corresponde al curso. */
+  level: Level | null
+  routeId: number | null
+  routeName: string | null
+}
+
+/** Curso: opcional al crear (null), pero si llega debe ser uno de la lista. */
+export function courseOrNull(value: unknown): Course | null {
+  if (value === undefined || value === null || value === '') return null
+  if (!isCourse(value)) throw new CatalogError(400, `El curso debe ser uno de: ${COURSES.join(', ')}`)
+  return value
+}
+
+/** Ruta del catálogo: debe existir. Devuelve null si no se indica. */
+export async function routeIdOrNull(value: unknown): Promise<number | null> {
+  if (value === undefined || value === null || value === '') return null
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) throw new CatalogError(400, 'La ruta no es válida')
+  const [row] = await db.select({ id: routes.id }).from(routes).where(eq(routes.id, value)).limit(1)
+  if (!row) throw new CatalogError(400, 'La ruta elegida no existe')
+  return row.id
+}
+
+const classColumns = {
+  id: classes.id,
+  code: classes.code,
+  name: classes.name,
+  course: classes.course,
+  routeId: classes.routeId,
+  // Con alias: classes.name y routes.name se llaman igual y algunos clientes mezclan las dos.
+  routeName: sql<string | null>`${routes.name}`.as('route_name'),
+  students: count(classStudents.id),
+}
+
+function classView(row: { code: string; name: string; course: string | null; routeId: number | null; routeName: string | null; students: number }): ClassView {
+  const course = isCourse(row.course) ? row.course : null
+  return {
+    code: row.code,
+    name: row.name,
+    students: row.students,
+    course,
+    level: course ? levelForCourse(course) : null,
+    routeId: row.routeId,
+    routeName: row.routeName,
+  }
+}
+
+export async function classByCode(teacherId: number, code: string): Promise<ClassView> {
+  const [row] = await db.select(classColumns).from(classes)
+    .leftJoin(classStudents, eq(classStudents.classId, classes.id))
+    .leftJoin(routes, eq(routes.id, classes.routeId))
+    .where(and(eq(classes.code, code), eq(classes.teacherId, teacherId)))
+    .groupBy(classes.id, routes.id)
+    .limit(1)
+  if (!row) throw new CatalogError(404, 'No tienes ninguna clase con ese código')
+  return classView(row)
 }
 
 export async function createClass(teacherId: number, body: Record<string, unknown>): Promise<ClassView> {
   const name = field(body.name, 'el nombre de la clase', 80)
   const chosen = body.code === undefined || body.code === '' ? null : classCode(body.code)
+  const course = courseOrNull(body.course)
+  const routeId = await routeIdOrNull(body.routeId)
   // El generado se reintenta si coincide con uno existente; el escrito por el profesor, no.
   for (let attempt = 0; attempt < (chosen ? 1 : 5); attempt++) {
     const code = chosen ?? generateClassCode()
     const [created] = await db.insert(classes)
-      .values({ code, name, teacherId })
+      .values({ code, name, teacherId, course, routeId })
       .onConflictDoNothing({ target: classes.code })
-      .returning({ code: classes.code, name: classes.name })
-    if (created) return { ...created, students: 0 }
+      .returning({ code: classes.code })
+    if (created) return classByCode(teacherId, created.code)
   }
   if (chosen) throw new CatalogError(409, 'Ese código de clase ya está en uso, elige otro')
   throw new CatalogError(503, 'No se pudo generar un código de clase, inténtalo de nuevo')
 }
 
 export async function listClasses(teacherId: number): Promise<ClassView[]> {
-  return db.select({ code: classes.code, name: classes.name, students: count(classStudents.id) })
+  const rows = await db.select(classColumns)
     .from(classes)
     .leftJoin(classStudents, eq(classStudents.classId, classes.id))
+    .leftJoin(routes, eq(routes.id, classes.routeId))
     .where(eq(classes.teacherId, teacherId))
-    .groupBy(classes.id)
+    .groupBy(classes.id, routes.id)
     .orderBy(asc(classes.createdAt), asc(classes.id))
+  return rows.map(classView)
 }
 
-async function ownedClassId(teacherId: number, code: unknown): Promise<number> {
+export async function ownedClassId(teacherId: number, code: unknown): Promise<number> {
   const [row] = await db.select({ id: classes.id }).from(classes)
     .where(and(eq(classes.code, classCode(code)), eq(classes.teacherId, teacherId)))
     .limit(1)
