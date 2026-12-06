@@ -1,6 +1,8 @@
-import { asc, eq } from 'drizzle-orm'
+import { and, asc, eq, isNull, sql } from 'drizzle-orm'
 import { db } from './index.js'
-import { classes, classStudents, routes, testAttempts, type AttemptAnswer } from './schema.js'
+import { classes, classStudents, classTestQuestions, eduQuestions, routes, testAttempts, type AttemptAnswer } from './schema.js'
+import { ensureQuestionBank } from '../services/educationBank.js'
+import { levelForCourse, type Course } from '../services/educationLevels.js'
 import { createClass } from '../services/auth.js'
 import { updateClass } from '../services/education.js'
 
@@ -11,20 +13,6 @@ import { updateClass } from '../services/education.js'
 
 const FIRST = ['Lucía', 'Mateo', 'Sofía', 'Hugo', 'Martina', 'Leo', 'Valeria', 'Daniel', 'Julia', 'Pablo', 'Carla', 'Álvaro', 'Noa', 'Adrián', 'Paula', 'Izan', 'Alba', 'Marc', 'Irene', 'Biel', 'Emma', 'Nil', 'Aitana', 'Unai']
 const LAST = ['García', 'Martínez', 'López', 'Sánchez', 'Pérez', 'Gómez', 'Ruiz', 'Hernández', 'Díaz', 'Moreno', 'Muñoz', 'Álvarez', 'Romero', 'Navarro', 'Torres', 'Domínguez', 'Gil', 'Serrano', 'Blasco', 'Ferrer', 'Soler', 'Pastor', 'Climent', 'Llopis']
-
-// Enunciados de los 10 aciertos/fallos de la prueba de demostración y lo difícil que es cada uno.
-const PROMPTS: [string, number][] = [
-  ['¿Qué especie es la de la imagen? (Hibiscus)', 0.96],
-  ['El ficus es un árbol de hoja caduca. ¿Verdadero o falso?', 0.88],
-  ['¿A qué familia pertenece el jacarandá?', 0.72],
-  ['La palmera datilera produce dátiles. ¿Verdadero o falso?', 0.9],
-  ['¿Qué hoja corresponde al laurel?', 0.45],
-  ['¿En qué estación florece la jacaranda en Valencia?', 0.7],
-  ['El naranjo es un árbol de hoja perenne. ¿Verdadero o falso?', 0.8],
-  ['¿Qué parte de la planta absorbe el agua del suelo?', 0.85],
-  ['¿Cuál de estas plantas es una conífera?', 0.6],
-  ['Las flores de la adelfa son tóxicas. ¿Verdadero o falso?', 0.65],
-]
 
 function random(seed: number): () => number {
   let state = seed >>> 0
@@ -37,16 +25,17 @@ function random(seed: number): () => number {
   }
 }
 
-interface DemoClass { name: string; code: string; course: string; students: number; ability: number; seed: number }
+interface DemoClass { name: string; code: string; course: Course; students: number; ability: number; seed: number; questions: number }
 
 const CLASSES: DemoClass[] = [
-  { name: '5º Primaria B', code: 'PRIM5B', course: '5º Primaria', students: 24, ability: 0.1, seed: 11 },
-  { name: '2º ESO A', code: 'ESO2A', course: '2º ESO', students: 24, ability: -0.08, seed: 23 },
-  { name: 'Clase de demostración', code: '', course: '4º Primaria', students: 10, ability: 0.02, seed: 37 },
+  { name: '5º Primaria B', code: 'PRIM5B', course: '5º Primaria', students: 24, ability: 0.1, seed: 11, questions: 10 },
+  { name: '2º ESO A', code: 'ESO2A', course: '2º ESO', students: 24, ability: -0.08, seed: 23, questions: 10 },
+  { name: 'Clase de demostración', code: '', course: '4º Primaria', students: 10, ability: 0.02, seed: 37, questions: 5 },
 ]
 
 /** `demoClassCode` es la clase que ya creó seedDemoClass: aquí solo se le añaden curso, ruta y resultados. */
 export async function seedDemoEducation(teacherId: number, demoClassCode: string): Promise<string> {
+  await ensureQuestionBank()
   const [route] = await db.select({ id: routes.id }).from(routes).orderBy(asc(routes.id)).limit(1)
   for (const base of CLASSES) {
     const demo = base.code === '' ? { ...base, code: demoClassCode } : base
@@ -60,6 +49,14 @@ export async function seedDemoEducation(teacherId: number, demoClassCode: string
     const [row] = await db.select({ id: classes.id }).from(classes).where(eq(classes.code, demo.code)).limit(1)
     if (!row) continue
     const classId = row.id
+    // Test publicado con las primeras preguntas predefinidas del nivel del curso.
+    const bank = await db.select().from(eduQuestions)
+      .where(and(isNull(eduQuestions.teacherId), eq(eduQuestions.level, levelForCourse(demo.course)), sql`${eduQuestions.templateKey} is not null`))
+      .orderBy(asc(eduQuestions.id)).limit(demo.questions)
+    for (const [index, question] of bank.entries()) {
+      await db.insert(classTestQuestions).values({ classId, questionId: question.id, position: index + 1 })
+    }
+    await db.update(classes).set({ testPublishedAt: new Date() }).where(eq(classes.id, classId))
     const rand = random(demo.seed)
     for (let i = 0; i < demo.students; i++) {
       const first = FIRST[(i * 7 + demo.seed) % FIRST.length] as string
@@ -70,11 +67,13 @@ export async function seedDemoEducation(teacherId: number, demoClassCode: string
       // Algunos alumnos de cada clase aún no han hecho el test.
       if (!student || (i + 1) % 6 === 0) continue
       const skill = (rand() - 0.5) * 0.5 + demo.ability
-      const answers: AttemptAnswer[] = PROMPTS.map(([prompt, difficulty], index) => ({
-        questionId: index + 1,
-        prompt,
-        correct: rand() < Math.min(0.98, Math.max(0.05, difficulty + skill)),
-      }))
+      const answers: AttemptAnswer[] = bank.map((question, index) => {
+        // Las primeras preguntas son más fáciles y la 5ª, a propósito, la que más se falla.
+        const difficulty = index === 4 ? 0.42 : 0.9 - index * 0.04
+        const correct = rand() < Math.min(0.98, Math.max(0.05, difficulty + skill))
+        const wrong = (question.correctIndex + 1 + Math.floor(rand() * (question.options.length - 1))) % question.options.length
+        return { questionId: question.id, prompt: question.prompt, correct, choice: correct ? question.correctIndex : wrong }
+      })
       await db.insert(testAttempts).values({
         classId,
         studentId: student.id,

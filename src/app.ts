@@ -11,6 +11,7 @@ import { greenAreasRouter } from './routes/greenAreas.js'
 import { editorialRouter } from './routes/editorial.js'
 import { authRouter } from './routes/auth.js'
 import { classesRouter } from './routes/classes.js'
+import { educativoRouter } from './routes/educativo.js'
 
 export const app = express()
 
@@ -29,6 +30,7 @@ app.use(cors((req, callback) => {
 app.use(express.json())
 app.use('/auth', authRouter)
 app.use('/classes', classesRouter)
+app.use('/educativo', educativoRouter)
 app.use('/plants', plantsRouter)
 app.use('/trees', treesRouter)
 app.use('/species', speciesRouter)
