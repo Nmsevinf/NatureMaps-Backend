@@ -1,13 +1,124 @@
 import { sql } from 'drizzle-orm'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
-import { boolean, check, doublePrecision, index, integer, jsonb, pgTable, serial, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core'
+import { boolean, check, doublePrecision, index, integer, jsonb, pgTable, primaryKey, serial, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core'
 
+// Cuentas con contraseña: paseantes, jugadores y profesores. Los alumnos no tienen cuenta
+// aquí: entran con el código de su clase y su correo (tabla class_students).
+// `password_hash` es nullable solo porque la tabla ya existía en el scaffold; el registro
+// siempre la rellena (scrypt, formato `scrypt$<sal>$<hash>`). El correo se guarda en minúsculas.
 export const users = pgTable('users', {
   id: serial('id').primaryKey(),
   name: text('name').notNull(),
   email: text('email').notNull().unique(),
+  passwordHash: text('password_hash'),
+  // Casilla «Soy profesor» del registro: da acceso al modo educativo (el panel llega después).
+  isTeacher: boolean('is_teacher').notNull().default(false),
+  // Último modo elegido (null = aún no ha elegido). Se guarda en la cuenta para que la app
+  // abra el mismo modo en cualquier dispositivo. «educativo» solo lo usan profesores.
+  mode: text('mode'),
+  // Aceptación de las condiciones de uso y la política de privacidad al registrarse: cuándo
+  // y qué versión de los textos, para poder demostrar el consentimiento (art. 7.1 RGPD).
+  // null en las cuentas creadas antes de pedirla.
+  termsAcceptedAt: timestamp('terms_accepted_at'),
+  termsVersion: text('terms_version'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-})
+}, (table) => [
+  check('users_email_lower_check', sql`${table.email} = lower(${table.email})`),
+  check('users_mode_check', sql`${table.mode} is null or ${table.mode} in ('aventura', 'descubridor', 'esencial', 'educativo')`),
+])
+
+// Clase de un profesor. `code` es el identificador que el profesor comparte con sus
+// alumnos (como el «room name» de Socrative). El generado tiene 6 caracteres sin ambiguos
+// (sin 0/O, 1/I/L); el profesor también puede escribir el suyo: 4-12 letras o cifras.
+export const classes = pgTable('classes', {
+  id: serial('id').primaryKey(),
+  code: text('code').notNull().unique(),
+  name: text('name').notNull(),
+  teacherId: integer('teacher_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  // Curso de la clase («4º Primaria», «2º ESO»…): decide el nivel del test final (básico,
+  // medio o avanzado). Null en las clases creadas antes del modo educativo.
+  course: text('course'),
+  // Ruta del catálogo que recorre la clase. Si se borra la ruta, la clase se queda sin ruta.
+  routeId: integer('route_id').references((): AnyPgColumn => routes.id, { onDelete: 'set null' }),
+  // Cuándo publicó el profesor el test final (NM-33). Null = aún no pueden hacerlo los alumnos.
+  testPublishedAt: timestamp('test_published_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  index('classes_teacher_idx').on(table.teacherId),
+  check('classes_code_check', sql`${table.code} ~ '^[A-Z0-9]{4,12}$'`),
+  check('classes_name_check', sql`length(trim(${table.name})) > 0`),
+])
+
+// Alumnos dados de alta por el profesor. Entran con código de clase + correo, sin
+// contraseña; solo pueden usar el modo educativo de su clase.
+export const classStudents = pgTable('class_students', {
+  id: serial('id').primaryKey(),
+  classId: integer('class_id').notNull().references(() => classes.id, { onDelete: 'cascade' }),
+  firstName: text('first_name').notNull(),
+  lastName: text('last_name').notNull(),
+  email: text('email').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('class_students_class_email_idx').on(table.classId, table.email),
+  check('class_students_email_lower_check', sql`${table.email} = lower(${table.email})`),
+  check('class_students_name_check', sql`length(trim(${table.firstName})) > 0 and length(trim(${table.lastName})) > 0`),
+])
+
+// Resultado del test final de un alumno. Una fila por alumno (repetir el test la sustituye).
+// `answers` guarda, por pregunta, el enunciado y si acertó, para poder sacar el acierto por
+// pregunta sin depender de que el banco de preguntas siga igual.
+export interface AttemptAnswer { questionId: number, prompt: string, correct: boolean, choice?: number | null }
+
+export const testAttempts = pgTable('test_attempts', {
+  id: serial('id').primaryKey(),
+  classId: integer('class_id').notNull().references(() => classes.id, { onDelete: 'cascade' }),
+  studentId: integer('student_id').notNull().references(() => classStudents.id, { onDelete: 'cascade' }),
+  correct: integer('correct').notNull(),
+  total: integer('total').notNull(),
+  durationSeconds: integer('duration_seconds'),
+  answers: jsonb('answers').$type<AttemptAnswer[]>().notNull(),
+  finishedAt: timestamp('finished_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('test_attempts_student_idx').on(table.studentId),
+  index('test_attempts_class_idx').on(table.classId),
+  check('test_attempts_score_check', sql`${table.total} > 0 and ${table.correct} >= 0 and ${table.correct} <= ${table.total}`),
+])
+
+// Banco de preguntas del test final (NM-33). Las predefinidas (teacher_id null) se crean con
+// `ensureQuestionBank` y llevan `template_key` para no duplicarse; las propias son de un
+// profesor: compartidas con todas sus clases (class_id null) o solo con una.
+// `options` es un array de textos y `correct_index` apunta a la correcta (en verdadero/falso
+// son siempre «Verdadero» y «Falso»).
+export const eduQuestions = pgTable('edu_questions', {
+  id: serial('id').primaryKey(),
+  type: text('type').notNull(),
+  level: text('level').notNull(),
+  prompt: text('prompt').notNull(),
+  options: jsonb('options').$type<string[]>().notNull(),
+  correctIndex: integer('correct_index').notNull(),
+  explanation: text('explanation'),
+  templateKey: text('template_key'),
+  teacherId: integer('teacher_id').references(() => users.id, { onDelete: 'cascade' }),
+  classId: integer('class_id').references(() => classes.id, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('edu_questions_template_key_idx').on(table.templateKey),
+  index('edu_questions_teacher_idx').on(table.teacherId),
+  check('edu_questions_type_check', sql`${table.type} in ('multiple', 'true_false')`),
+  check('edu_questions_level_check', sql`${table.level} in ('basico', 'medio', 'avanzado')`),
+  check('edu_questions_options_check', sql`jsonb_typeof(${table.options}) = 'array' and jsonb_array_length(${table.options}) between 2 and 5 and ${table.correctIndex} >= 0 and ${table.correctIndex} < jsonb_array_length(${table.options})`),
+  check('edu_questions_prompt_check', sql`length(trim(${table.prompt})) > 0`),
+])
+
+// Preguntas elegidas por el profesor para el test de una clase, en orden.
+export const classTestQuestions = pgTable('class_test_questions', {
+  classId: integer('class_id').notNull().references(() => classes.id, { onDelete: 'cascade' }),
+  questionId: integer('question_id').notNull().references(() => eduQuestions.id, { onDelete: 'cascade' }),
+  position: integer('position').notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.classId, table.questionId] }),
+  index('class_test_questions_class_idx').on(table.classId, table.position),
+])
 
 // Fuente externa de datos: quién la publica, con qué licencia y cuándo se descargó por última vez.
 // `code` es el mismo valor que guardan species.source y plant_locations.source (texto, sin clave

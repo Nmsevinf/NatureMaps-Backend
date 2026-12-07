@@ -5,7 +5,8 @@
 // Carga data/naturemaps-pglite.tar.gz (snapshot PGlite trackeado en el repo) y
 // desvía el driver de Neon a esa base en memoria. No consulta Neon ni descarga
 // nada del geoportal: arranca con las 15 tablas y los 436.766 filas del día en
-// que se generó el snapshot. Para actualizarlo: npm run db:snapshot.
+// que se generó el snapshot, más las migraciones posteriores (usuarios, clases y
+// condiciones del login) y una clase de demostración. Para actualizarlo: npm run db:snapshot.
 import { readFile } from 'node:fs/promises'
 import { startFixtureDatabase } from '../tests/support/pglite.mjs'
 
@@ -15,6 +16,10 @@ const snapshot = new Blob([await readFile(new URL('../data/naturemaps-pglite.tar
 console.log('Cargando snapshot local de PGlite…')
 await startFixtureDatabase(undefined, { snapshot })
 console.log(`Datos de ${meta.origen} capturados el ${new Date(meta.generadoEn).toLocaleString('es-ES')}.`)
+
+// Login: profesor, clase y alumna de prueba, como en dev:local (no hay panel de profesor todavía).
+const { seedDemoClass } = await import('../src/db/seedDemoClass.ts')
+console.log(`Clase de demostración para el login: ${await seedDemoClass()}.`)
 
 const { app } = await import('../src/app.ts')
 const port = Number(process.env.PORT) || 3000
