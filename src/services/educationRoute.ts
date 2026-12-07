@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm'
 import { db } from '../db/index.js'
 import { classes, routes, species, studentPlants, type RouteStop } from '../db/schema.js'
 import { CatalogError } from './catalogError.js'
@@ -200,6 +200,12 @@ export async function validateStop(student: StudentView, rawPosition: unknown, b
   }).onConflictDoNothing()
   const after = await getStudentRoute(student)
   return { validated: true, reason: 'ok', stop: after.stops[position - 1] as StopView, points: after.points, newPoints: POINTS_PER_PLANT }
+}
+
+/** Reinicia la ruta del alumno: borra las plantas que descubrió en sus paradas. Las identificadas por libre se conservan. */
+export async function resetRoute(student: StudentView): Promise<StudentRoute> {
+  await db.delete(studentPlants).where(and(eq(studentPlants.studentId, student.id), isNotNull(studentPlants.stopPosition)))
+  return getStudentRoute(student)
 }
 
 export interface IdentifiedPlant {

@@ -48,6 +48,11 @@ export const studentStopValidate = handle(async (req: Request, res: Response) =>
   try { res.json(await educationRoute.validateStop(student(res), req.params.position, body(req))) } catch (error) { sendError(res, error) }
 })
 
+/** DELETE /educativo/ruta — reinicia la ruta del alumno (para volver a probarla). */
+export const studentRouteReset = handle(async (_req: Request, res: Response) => {
+  try { res.json(await educationRoute.resetRoute(student(res))) } catch (error) { sendError(res, error) }
+})
+
 export const studentPlantsGet = handle(async (_req: Request, res: Response) => {
   try { res.json(await educationRoute.listPlants(student(res))) } catch (error) { sendError(res, error) }
 })

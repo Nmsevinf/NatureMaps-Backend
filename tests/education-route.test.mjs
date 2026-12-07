@@ -103,6 +103,15 @@ test('recorrido del alumno', async (t) => {
       assert.equal((await request('/educativo/plantas', { method: 'POST', cookie: ana, body: { scientificName: ' ' } })).status, 400)
       assert.equal((await request('/educativo/plantas')).status, 401)
     })
+
+    await t.test('reiniciar la ruta borra las paradas descubiertas y deja las plantas libres', async () => {
+      assert.equal((await request('/educativo/ruta', { method: 'DELETE' })).status, 401)
+      const reset = await request('/educativo/ruta', { method: 'DELETE', cookie: ana })
+      assert.equal(reset.status, 200)
+      assert.equal(reset.body.progress.found, 0)
+      const list = (await request('/educativo/plantas', { cookie: ana })).body
+      assert.ok(list.plants.length >= 1 && list.plants.every((plant) => plant.stopPosition === null))
+    })
   } finally {
     server?.close()
     restore()
