@@ -19,6 +19,8 @@
 //
 // Necesita internet para descargar del geoportal. Si una descarga falla, el
 // servidor arranca igualmente con lo que haya y lo avisa.
+// Lee .env (PLANTNET_API_KEY…) como src/index.ts; la base sigue siendo la de PGlite.
+import 'dotenv/config'
 import { startFixtureDatabase } from '../tests/support/pglite.mjs'
 
 function option(name, fallback, min, max) {

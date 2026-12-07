@@ -1,6 +1,8 @@
 // Demostración aislada: dos recorridos y sus fichas en PGlite, sin datos ni
 // llamadas a Neon. El navegador obtiene las teselas del proveedor. Al cerrar el
 // proceso se descarta el catálogo de prueba, no las descargas del navegador.
+// Lee .env (PLANTNET_API_KEY…) como src/index.ts; la base sigue siendo la de PGlite.
+import 'dotenv/config'
 import { startFixtureDatabase } from '../tests/support/pglite.mjs'
 
 const port = Number(process.env.PORT) || 3000

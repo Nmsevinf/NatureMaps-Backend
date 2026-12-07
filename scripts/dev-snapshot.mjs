@@ -7,6 +7,8 @@
 // nada del geoportal: arranca con las 15 tablas y los 436.766 filas del día en
 // que se generó el snapshot, más las migraciones posteriores (usuarios, clases y
 // condiciones del login) y una clase de demostración. Para actualizarlo: npm run db:snapshot.
+// Lee .env (PLANTNET_API_KEY…) como src/index.ts; la base sigue siendo la de PGlite.
+import 'dotenv/config'
 import { readFile } from 'node:fs/promises'
 import { startFixtureDatabase } from '../tests/support/pglite.mjs'
 
