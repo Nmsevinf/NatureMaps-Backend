@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 import { db } from '../db/index.js'
 import { classes, routes, species, studentPlants, type RouteStop } from '../db/schema.js'
 import { CatalogError } from './catalogError.js'
@@ -194,12 +194,17 @@ export async function validateStop(student: StudentView, rawPosition: unknown, b
   }
 
   const scientificName = scientific ?? stop.name
-  await db.insert(studentPlants).values({
-    classId, studentId: student.id, stopPosition: position, scientificName,
-    commonName: 'commonName' in known ? known.commonName : null, speciesId: stop.speciesId, method,
-  }).onConflictDoNothing()
+  const commonName = 'commonName' in known ? known.commonName : null
+  // Si ya había identificado esa planta por libre, la fila pasa a ser la de la parada (sin sumar puntos otra vez).
+  const free = await db.select({ id: studentPlants.id }).from(studentPlants)
+    .where(and(eq(studentPlants.studentId, student.id), eq(studentPlants.scientificName, scientificName), isNull(studentPlants.stopPosition))).limit(1)
+  if (free[0]) {
+    await db.update(studentPlants).set({ stopPosition: position, commonName, speciesId: stop.speciesId, method }).where(eq(studentPlants.id, free[0].id))
+  } else {
+    await db.insert(studentPlants).values({ classId, studentId: student.id, stopPosition: position, scientificName, commonName, speciesId: stop.speciesId, method }).onConflictDoNothing()
+  }
   const after = await getStudentRoute(student)
-  return { validated: true, reason: 'ok', stop: after.stops[position - 1] as StopView, points: after.points, newPoints: POINTS_PER_PLANT }
+  return { validated: true, reason: 'ok', stop: after.stops[position - 1] as StopView, points: after.points, newPoints: after.points - view.points }
 }
 
 /** Reinicia la ruta del alumno: borra las plantas que descubrió en sus paradas. Las identificadas por libre se conservan. */

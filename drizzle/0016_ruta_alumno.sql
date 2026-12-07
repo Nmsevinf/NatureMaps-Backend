@@ -16,5 +16,5 @@ ALTER TABLE "student_plants" ADD CONSTRAINT "student_plants_class_id_classes_id_
 ALTER TABLE "student_plants" ADD CONSTRAINT "student_plants_student_id_class_students_id_fk" FOREIGN KEY ("student_id") REFERENCES "public"."class_students"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "student_plants" ADD CONSTRAINT "student_plants_species_id_species_id_fk" FOREIGN KEY ("species_id") REFERENCES "public"."species"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "student_plants_student_stop_idx" ON "student_plants" USING btree ("student_id","stop_position");--> statement-breakpoint
-CREATE UNIQUE INDEX "student_plants_student_name_idx" ON "student_plants" USING btree ("student_id","scientific_name");--> statement-breakpoint
+CREATE UNIQUE INDEX "student_plants_student_name_idx" ON "student_plants" USING btree ("student_id","scientific_name") WHERE "student_plants"."stop_position" is null;--> statement-breakpoint
 CREATE INDEX "student_plants_class_idx" ON "student_plants" USING btree ("class_id");

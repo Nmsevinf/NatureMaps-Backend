@@ -99,7 +99,8 @@ export const studentPlants = pgTable('student_plants', {
   foundAt: timestamp('found_at').defaultNow().notNull(),
 }, (table) => [
   uniqueIndex('student_plants_student_stop_idx').on(table.studentId, table.stopPosition),
-  uniqueIndex('student_plants_student_name_idx').on(table.studentId, table.scientificName),
+  // Una planta libre no se repite; la de una parada puede coincidir con otra parada o con una libre ya identificada.
+  uniqueIndex('student_plants_student_name_idx').on(table.studentId, table.scientificName).where(sql`${table.stopPosition} is null`),
   index('student_plants_class_idx').on(table.classId),
   check('student_plants_method_check', sql`${table.method} in ('foto', 'observacion', 'demo')`),
   check('student_plants_name_check', sql`length(trim(${table.scientificName})) > 0`),

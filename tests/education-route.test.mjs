@@ -104,6 +104,20 @@ test('recorrido del alumno', async (t) => {
       assert.equal((await request('/educativo/plantas')).status, 401)
     })
 
+    await t.test('si la planta de la parada ya estaba identificada por libre, la parada se descubre igualmente', async () => {
+      await request('/educativo/ruta', { method: 'DELETE', cookie: ana })
+      const route = (await request('/educativo/ruta', { cookie: ana })).body
+      const stop = route.stops.find((item) => item.mission)
+      const first = await request(`/educativo/ruta/paradas/${stop.position}/validar`, { method: 'POST', cookie: ana, body: { method: 'demo', result: 'es' } })
+      const name = first.body.stop.scientificName ?? first.body.stop.name
+      await request('/educativo/ruta', { method: 'DELETE', cookie: ana })
+      await request('/educativo/plantas', { method: 'POST', cookie: ana, body: { scientificName: name, method: 'foto' } })
+      const again = await request(`/educativo/ruta/paradas/${stop.position}/validar`, { method: 'POST', cookie: ana, body: { method: 'demo', result: 'es' } })
+      assert.equal(again.body.validated, true)
+      assert.equal(again.body.stop.discovered, true)
+      assert.equal(again.body.newPoints, 0)
+    })
+
     await t.test('reiniciar la ruta borra las paradas descubiertas y deja las plantas libres', async () => {
       assert.equal((await request('/educativo/ruta', { method: 'DELETE' })).status, 401)
       const reset = await request('/educativo/ruta', { method: 'DELETE', cookie: ana })
