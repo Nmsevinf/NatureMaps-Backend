@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express'
 import type { StudentView } from '../services/auth.js'
+import * as educationRoute from '../services/educationRoute.js'
 import * as educationTest from '../services/educationTest.js'
 import { handle, sendError } from './params.js'
 
@@ -35,4 +36,23 @@ export const studentResultGet = handle(async (_req: Request, res: Response) => {
     if (!result) { res.status(404).json({ error: 'Aún no has hecho el test' }); return }
     res.json(result)
   } catch (error) { sendError(res, error) }
+})
+
+// Recorrido del alumno (ruta de su clase, paradas con pistas y plantas identificadas).
+export const studentRouteGet = handle(async (_req: Request, res: Response) => {
+  try { res.json(await educationRoute.getStudentRoute(student(res))) } catch (error) { sendError(res, error) }
+})
+
+/** POST /educativo/ruta/paradas/:position/validar — { method, latitude?, longitude?, scientificName?, answer?, result? } */
+export const studentStopValidate = handle(async (req: Request, res: Response) => {
+  try { res.json(await educationRoute.validateStop(student(res), req.params.position, body(req))) } catch (error) { sendError(res, error) }
+})
+
+export const studentPlantsGet = handle(async (_req: Request, res: Response) => {
+  try { res.json(await educationRoute.listPlants(student(res))) } catch (error) { sendError(res, error) }
+})
+
+/** POST /educativo/plantas — { scientificName, commonName?, method? }: planta identificada por libre. */
+export const studentPlantAdd = handle(async (req: Request, res: Response) => {
+  try { res.status(201).json(await educationRoute.addPlant(student(res), body(req))) } catch (error) { sendError(res, error) }
 })

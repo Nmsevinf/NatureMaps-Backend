@@ -84,6 +84,27 @@ export const testAttempts = pgTable('test_attempts', {
   check('test_attempts_score_check', sql`${table.total} > 0 and ${table.correct} >= 0 and ${table.correct} <= ${table.total}`),
 ])
 
+// Plantas que ha identificado cada alumno (modo educativo). Si vienen de una parada de la
+// ruta llevan `stop_position`; las identificadas por libre lo dejan a null. La foto nunca se
+// guarda (alumnado menor): solo el resultado.
+export const studentPlants = pgTable('student_plants', {
+  id: serial('id').primaryKey(),
+  classId: integer('class_id').notNull().references(() => classes.id, { onDelete: 'cascade' }),
+  studentId: integer('student_id').notNull().references(() => classStudents.id, { onDelete: 'cascade' }),
+  stopPosition: integer('stop_position'),
+  scientificName: text('scientific_name').notNull(),
+  commonName: text('common_name'),
+  speciesId: integer('species_id').references(() => species.id, { onDelete: 'set null' }),
+  method: text('method').notNull(),
+  foundAt: timestamp('found_at').defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex('student_plants_student_stop_idx').on(table.studentId, table.stopPosition),
+  uniqueIndex('student_plants_student_name_idx').on(table.studentId, table.scientificName),
+  index('student_plants_class_idx').on(table.classId),
+  check('student_plants_method_check', sql`${table.method} in ('foto', 'observacion', 'demo')`),
+  check('student_plants_name_check', sql`length(trim(${table.scientificName})) > 0`),
+])
+
 // Banco de preguntas del test final (NM-33). Las predefinidas (teacher_id null) se crean con
 // `ensureQuestionBank` y llevan `template_key` para no duplicarse; las propias son de un
 // profesor: compartidas con todas sus clases (class_id null) o solo con una.
